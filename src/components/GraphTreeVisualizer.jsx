@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Play, Pause, RotateCcw, FastForward } from 'lucide-react';
 import { bfs, dfs, preOrder, inOrder, postOrder, treeDiameter } from '../algorithms/graph';
 
@@ -65,11 +65,7 @@ function GraphTreeVisualizer({ algorithm }) {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
   };
 
-  useEffect(() => {
-    resetState();
-  }, [algorithm]);
-
-  const runStep = () => {
+  const runStep = useCallback(() => {
     if (!generatorRef.current) {
       const algoFunc = ALGORITHMS[algorithm];
       if (!algoFunc) return;
@@ -106,19 +102,17 @@ function GraphTreeVisualizer({ algorithm }) {
       return;
     }
 
-    if (isPlaying) {
-      timeoutRef.current = setTimeout(runStep, 4000 - (speed - 1) * 40);
-    }
-  };
+  }, [algorithm]);
 
   useEffect(() => {
-    if (isPlaying) {
-      runStep();
+    if (!isPlaying) {
+      return undefined;
     }
+    timeoutRef.current = setTimeout(runStep, 4000 - (speed - 1) * 40);
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
-  }, [isPlaying]);
+  }, [isPlaying, runStep, speed]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>

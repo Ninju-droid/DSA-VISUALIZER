@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Play, Pause, RotateCcw, FastForward } from 'lucide-react';
 import { linearSearch, binarySearch } from '../algorithms/searching';
 
@@ -7,11 +7,33 @@ const ALGORITHMS = {
   binary_search: binarySearch
 };
 
+const createRandomArray = (arraySize, algorithm) => {
+  const newArray = Array.from({ length: arraySize }, () => Math.floor(Math.random() * 100));
+  if (algorithm === 'binary_search') {
+    newArray.sort((a, b) => a - b);
+  }
+  return newArray;
+};
+
+const chooseRandomTarget = (array) => {
+  if (Math.random() > 0.5) {
+    return array[Math.floor(Math.random() * array.length)].toString();
+  }
+  return Math.floor(Math.random() * 100).toString();
+};
+
 function SearchingVisualizer({ algorithm }) {
-  const [array, setArray] = useState([]);
+  const [initialData] = useState(() => {
+    const initialArray = createRandomArray(20, algorithm);
+    return {
+      array: initialArray,
+      target: chooseRandomTarget(initialArray)
+    };
+  });
+  const [array, setArray] = useState(initialData.array);
   const [size, setSize] = useState(20);
   const [speed, setSpeed] = useState(50);
-  const [target, setTarget] = useState('');
+  const [target, setTarget] = useState(initialData.target);
   const [customInput, setCustomInput] = useState('');
   const [isPlaying, setIsPlaying] = useState(false);
   
@@ -23,20 +45,20 @@ function SearchingVisualizer({ algorithm }) {
   const generatorRef = useRef(null);
   const timeoutRef = useRef(null);
 
-  const generateArray = () => {
-    let newArr = Array.from({ length: size }, () => Math.floor(Math.random() * 100));
-    if (algorithm === 'binary_search') {
-      newArr.sort((a, b) => a - b);
-    }
+  const resetState = () => {
+    setActiveIndex(-1);
+    setFoundIndex(-1);
+    setSearchRange(null);
+    setMessage('');
+    setIsPlaying(false);
+    generatorRef.current = null;
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+  };
+
+  const generateArray = (arraySize = size) => {
+    const newArr = createRandomArray(arraySize, algorithm);
     setArray(newArr);
-    
-    // Pick a random target from the array sometimes, or let it be random
-    if (Math.random() > 0.5) {
-      setTarget(newArr[Math.floor(Math.random() * size)].toString());
-    } else {
-      setTarget(Math.floor(Math.random() * 100).toString());
-    }
-    
+    setTarget(chooseRandomTarget(newArr));
     resetState();
   };
 
@@ -52,21 +74,13 @@ function SearchingVisualizer({ algorithm }) {
     }
   };
 
-  const resetState = () => {
-    setActiveIndex(-1);
-    setFoundIndex(-1);
-    setSearchRange(null);
-    setMessage('');
-    setIsPlaying(false);
-    generatorRef.current = null;
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+  const handleSizeChange = (event) => {
+    const nextSize = Number(event.target.value);
+    setSize(nextSize);
+    generateArray(nextSize);
   };
 
-  useEffect(() => {
-    generateArray();
-  }, [size, algorithm]);
-
-  const runStep = () => {
+  const runStep = useCallback(() => {
     if (!generatorRef.current) {
       const algoFunc = ALGORITHMS[algorithm];
       if (!algoFunc || target === '') return;
@@ -101,19 +115,17 @@ function SearchingVisualizer({ algorithm }) {
       return;
     }
 
-    if (isPlaying) {
-      timeoutRef.current = setTimeout(runStep, 4000 - (speed - 1) * 40);
-    }
-  };
+  }, [algorithm, array, target]);
 
   useEffect(() => {
-    if (isPlaying) {
-      runStep();
+    if (!isPlaying) {
+      return undefined;
     }
+    timeoutRef.current = setTimeout(runStep, 4000 - (speed - 1) * 40);
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
-  }, [isPlaying]);
+  }, [isPlaying, runStep, speed]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -161,7 +173,7 @@ function SearchingVisualizer({ algorithm }) {
           <label>Array Size: {size}</label>
           <input 
             type="range" min="5" max="40" 
-            value={size} onChange={e => setSize(Number(e.target.value))} 
+            value={size} onChange={handleSizeChange} 
             disabled={isPlaying}
           />
         </div>

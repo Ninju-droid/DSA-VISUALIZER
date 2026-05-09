@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowRight, ArrowLeft } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowDown, ArrowUp, ArrowRight } from 'lucide-react';
 
 function DataStructureVisualizer({ algorithm }) {
   const [data, setData] = useState([]);

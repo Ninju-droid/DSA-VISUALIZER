@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Play, Pause, RotateCcw, FastForward } from 'lucide-react';
 import { bubbleSort, selectionSort, insertionSort, mergeSort, quickSort, heapSort } from '../algorithms/sorting';
 
@@ -11,8 +11,11 @@ const ALGORITHMS = {
   heap_sort: heapSort
 };
 
+const createRandomArray = (arraySize) =>
+  Array.from({ length: arraySize }, () => Math.floor(Math.random() * 100) + 10);
+
 function SortingVisualizer({ algorithm }) {
-  const [array, setArray] = useState([]);
+  const [array, setArray] = useState(() => createRandomArray(30));
   const [size, setSize] = useState(30);
   const [speed, setSpeed] = useState(50);
   const [customInput, setCustomInput] = useState('');
@@ -23,9 +26,7 @@ function SortingVisualizer({ algorithm }) {
   const generatorRef = useRef(null);
   const timeoutRef = useRef(null);
 
-  const generateArray = () => {
-    const newArr = Array.from({ length: size }, () => Math.floor(Math.random() * 100) + 10);
-    setArray(newArr);
+  const resetAnimation = () => {
     setSortedIndices(new Set());
     setActiveIndices([]);
     setIsPlaying(false);
@@ -33,24 +34,28 @@ function SortingVisualizer({ algorithm }) {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
   };
 
+  const generateArray = (arraySize = size) => {
+    const newArr = createRandomArray(arraySize);
+    setArray(newArr);
+    resetAnimation();
+  };
+
   const applyCustomInput = () => {
     if (!customInput.trim()) return;
     const parsed = customInput.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
     if (parsed.length > 0) {
       setArray(parsed);
-      setSortedIndices(new Set());
-      setActiveIndices([]);
-      setIsPlaying(false);
-      generatorRef.current = null;
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      resetAnimation();
     }
   };
 
-  useEffect(() => {
-    generateArray();
-  }, [size, algorithm]);
+  const handleSizeChange = (event) => {
+    const nextSize = Number(event.target.value);
+    setSize(nextSize);
+    generateArray(nextSize);
+  };
 
-  const runStep = () => {
+  const runStep = useCallback(() => {
     if (!generatorRef.current) {
       const algoFunc = ALGORITHMS[algorithm];
       if (!algoFunc) return;
@@ -77,19 +82,17 @@ function SortingVisualizer({ algorithm }) {
       setSortedIndices(prev => new Set(prev).add(index));
     }
 
-    if (isPlaying) {
-      timeoutRef.current = setTimeout(runStep, 1000 - (speed - 1) * 10);
-    }
-  };
+  }, [algorithm, array]);
 
   useEffect(() => {
-    if (isPlaying) {
-      runStep();
+    if (!isPlaying) {
+      return undefined;
     }
+    timeoutRef.current = setTimeout(runStep, 1000 - (speed - 1) * 10);
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
-  }, [isPlaying]);
+  }, [isPlaying, runStep, speed]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -123,7 +126,7 @@ function SortingVisualizer({ algorithm }) {
           <label>Array Size: {size}</label>
           <input 
             type="range" min="10" max="100" 
-            value={size} onChange={e => setSize(Number(e.target.value))} 
+            value={size} onChange={handleSizeChange} 
             disabled={isPlaying}
           />
         </div>
