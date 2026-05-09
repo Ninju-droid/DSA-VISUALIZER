@@ -43,7 +43,7 @@ function SearchingVisualizer({ algorithm }) {
   const [message, setMessage] = useState('');
   
   const generatorRef = useRef(null);
-  const timeoutRef = useRef(null);
+  const intervalRef = useRef(null);
 
   const resetState = () => {
     setActiveIndex(-1);
@@ -52,7 +52,7 @@ function SearchingVisualizer({ algorithm }) {
     setMessage('');
     setIsPlaying(false);
     generatorRef.current = null;
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    if (intervalRef.current) clearInterval(intervalRef.current);
   };
 
   const generateArray = (arraySize = size) => {
@@ -121,9 +121,9 @@ function SearchingVisualizer({ algorithm }) {
     if (!isPlaying) {
       return undefined;
     }
-    timeoutRef.current = setTimeout(runStep, 4000 - (speed - 1) * 40);
+    intervalRef.current = setInterval(runStep, 4000 - (speed - 1) * 40);
     return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      if (intervalRef.current) clearInterval(intervalRef.current);
     };
   }, [isPlaying, runStep, speed]);
 

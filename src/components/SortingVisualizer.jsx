@@ -24,14 +24,14 @@ function SortingVisualizer({ algorithm }) {
   const [sortedIndices, setSortedIndices] = useState(new Set());
   
   const generatorRef = useRef(null);
-  const timeoutRef = useRef(null);
+  const intervalRef = useRef(null);
 
   const resetAnimation = () => {
     setSortedIndices(new Set());
     setActiveIndices([]);
     setIsPlaying(false);
     generatorRef.current = null;
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    if (intervalRef.current) clearInterval(intervalRef.current);
   };
 
   const generateArray = (arraySize = size) => {
@@ -88,9 +88,9 @@ function SortingVisualizer({ algorithm }) {
     if (!isPlaying) {
       return undefined;
     }
-    timeoutRef.current = setTimeout(runStep, 1000 - (speed - 1) * 10);
+    intervalRef.current = setInterval(runStep, 1000 - (speed - 1) * 10);
     return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      if (intervalRef.current) clearInterval(intervalRef.current);
     };
   }, [isPlaying, runStep, speed]);
 
