@@ -1,8 +1,7 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { Play, Pause, RotateCcw, FastForward } from 'lucide-react';
-import { bfs, dfs, preOrder, inOrder, postOrder, treeDiameter } from '../algorithms/graph';
+import { useCallback, useEffect, useState } from 'react';
+import { FastForward, Pause, Play, RotateCcw, Rewind } from 'lucide-react';
+import { bfs, dfs, inOrder, postOrder, preOrder, treeDiameter } from '../algorithms/graph';
 
-// Hardcoded Tree Structure for Visualization
 const NODES = {
   A: { id: 'A', x: 400, y: 50 },
   B: { id: 'B', x: 250, y: 150 },
@@ -43,111 +42,131 @@ const ALGORITHMS = {
   tree_diameter: () => treeDiameter(TREE, 'A')
 };
 
+const buildFrames = (algorithm) => {
+  const algoFunc = ALGORITHMS[algorithm];
+  const frames = [{
+    visitedNodes: [],
+    activeNode: null,
+    diameterPath: [],
+    message: ''
+  }];
+
+  if (!algoFunc) return frames;
+
+  let visitedNodes = [];
+  let activeNode = null;
+  let diameterPath = [];
+  let message = '';
+
+  for (const step of algoFunc()) {
+    if (step.type === 'visit') {
+      activeNode = step.node;
+      visitedNodes = [...new Set([...visitedNodes, step.node])];
+      message = `Visiting Node ${step.node}`;
+    } else if (step.type === 'new_diameter') {
+      message = `Found new diameter path length: ${step.diameter}`;
+      diameterPath = step.path;
+    } else if (step.type === 'done') {
+      message = `Final Tree Diameter: ${step.diameter}`;
+      diameterPath = step.path;
+      activeNode = null;
+    }
+
+    frames.push({
+      visitedNodes: [...visitedNodes],
+      activeNode,
+      diameterPath: [...diameterPath],
+      message
+    });
+  }
+
+  if (algorithm !== 'tree_diameter') {
+    frames.push({
+      visitedNodes: [...visitedNodes],
+      activeNode: null,
+      diameterPath: [],
+      message: 'Traversal Complete!'
+    });
+  }
+
+  return frames;
+};
+
 function GraphTreeVisualizer({ algorithm }) {
-  const [visitedNodes, setVisitedNodes] = useState([]);
-  const [activeNode, setActiveNode] = useState(null);
-  const [diameterPath, setDiameterPath] = useState([]);
-  const [message, setMessage] = useState('');
-  
   const [speed, setSpeed] = useState(50);
   const [isPlaying, setIsPlaying] = useState(false);
-  
-  const generatorRef = useRef(null);
-  const intervalRef = useRef(null);
+  const [frames, setFrames] = useState(() => buildFrames(algorithm));
+  const [frameIndex, setFrameIndex] = useState(0);
+
+  const frame = frames[frameIndex] || frames[0];
+  const isFirstFrame = frameIndex === 0;
+  const isLastFrame = frameIndex >= frames.length - 1;
 
   const resetState = () => {
-    setVisitedNodes([]);
-    setActiveNode(null);
-    setDiameterPath([]);
-    setMessage('');
+    setFrames(buildFrames(algorithm));
+    setFrameIndex(0);
     setIsPlaying(false);
-    generatorRef.current = null;
-    if (intervalRef.current) clearInterval(intervalRef.current);
   };
 
-  const runStep = useCallback(() => {
-    if (!generatorRef.current) {
-      const algoFunc = ALGORITHMS[algorithm];
-      if (!algoFunc) return;
-      generatorRef.current = algoFunc();
-    }
-
-    const result = generatorRef.current.next();
-    
-    if (result.done) {
-      setIsPlaying(false);
-      generatorRef.current = null;
-      setActiveNode(null);
-      if (algorithm !== 'tree_diameter') {
-        setMessage('Traversal Complete!');
+  const nextStep = useCallback(() => {
+    setFrameIndex((current) => {
+      if (current >= frames.length - 2) {
+        setIsPlaying(false);
       }
-      return;
-    }
+      return Math.min(current + 1, frames.length - 1);
+    });
+  }, [frames.length]);
 
-    const { type, node, diameter, path } = result.value;
-
-    if (type === 'visit') {
-      setActiveNode(node);
-      setVisitedNodes(prev => [...new Set([...prev, node])]);
-      setMessage(`Visiting Node ${node}`);
-    } else if (type === 'new_diameter') {
-      setMessage(`Found new diameter path length: ${diameter}`);
-      setDiameterPath(path);
-    } else if (type === 'done') {
-      setMessage(`Final Tree Diameter: ${diameter}`);
-      setDiameterPath(path);
-      setIsPlaying(false);
-      generatorRef.current = null;
-      setActiveNode(null);
-      return;
-    }
-
-  }, [algorithm]);
+  const previousStep = () => {
+    setIsPlaying(false);
+    setFrameIndex((current) => Math.max(current - 1, 0));
+  };
 
   useEffect(() => {
-    if (!isPlaying) {
+    if (!isPlaying || isLastFrame) {
       return undefined;
     }
-    intervalRef.current = setInterval(runStep, 4000 - (speed - 1) * 40);
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
-  }, [isPlaying, runStep, speed]);
+
+    const intervalId = setInterval(nextStep, 4000 - (speed - 1) * 40);
+    return () => clearInterval(intervalId);
+  }, [isPlaying, isLastFrame, nextStep, speed]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div className="controls-panel glass-panel">
-        <button onClick={() => setIsPlaying(!isPlaying)}>
+        <button onClick={() => setIsPlaying((playing) => !playing)} disabled={isLastFrame}>
           {isPlaying ? <Pause size={18} /> : <Play size={18} />}
           {isPlaying ? 'Pause' : 'Play'}
         </button>
         <button onClick={resetState}>
           <RotateCcw size={18} /> Reset
         </button>
-        <button onClick={runStep} disabled={isPlaying}>
+        <button onClick={previousStep} disabled={isPlaying || isFirstFrame}>
+          <Rewind size={18} /> Previous
+        </button>
+        <button onClick={nextStep} disabled={isPlaying || isLastFrame}>
           <FastForward size={18} /> Step
         </button>
-        
+
         <div className="control-group" style={{ marginLeft: 'auto' }}>
           <label>Speed</label>
-          <input 
-            type="range" min="1" max="100" 
-            value={speed} onChange={e => setSpeed(Number(e.target.value))} 
+          <input
+            type="range" min="1" max="100"
+            value={speed} onChange={(e) => setSpeed(Number(e.target.value))}
           />
         </div>
       </div>
 
       <div style={{ textAlign: 'center', marginBottom: '1rem', height: '24px', color: 'var(--accent-primary)', fontWeight: 'bold' }}>
-        {message}
+        {frame.message}
       </div>
 
       <div style={{ flex: 1, position: 'relative', background: 'rgba(15, 23, 42, 0.3)', borderRadius: '12px', overflow: 'hidden', display: 'flex', justifyContent: 'center' }}>
         <svg width="800" height="400" style={{ margin: 'auto' }}>
-          {/* Render Edges */}
           {EDGES.map(([u, v], idx) => {
-            const isDiameterPath = diameterPath.includes(u) && diameterPath.includes(v);
+            const isDiameterPath = frame.diameterPath.includes(u) && frame.diameterPath.includes(v);
             return (
-              <line 
+              <line
                 key={idx}
                 x1={NODES[u].x} y1={NODES[u].y}
                 x2={NODES[v].x} y2={NODES[v].y}
@@ -157,12 +176,11 @@ function GraphTreeVisualizer({ algorithm }) {
               />
             );
           })}
-          
-          {/* Render Nodes */}
-          {Object.values(NODES).map(node => {
-            const isVisited = visitedNodes.includes(node.id);
-            const isActive = activeNode === node.id;
-            const isDiameterPath = diameterPath.includes(node.id);
+
+          {Object.values(NODES).map((node) => {
+            const isVisited = frame.visitedNodes.includes(node.id);
+            const isActive = frame.activeNode === node.id;
+            const isDiameterPath = frame.diameterPath.includes(node.id);
 
             let fill = 'var(--bg-panel)';
             let stroke = 'var(--text-muted)';
@@ -179,13 +197,13 @@ function GraphTreeVisualizer({ algorithm }) {
 
             return (
               <g key={node.id}>
-                <circle 
+                <circle
                   cx={node.x} cy={node.y} r="20"
                   fill={fill} stroke={stroke} strokeWidth="3"
                   style={{ transition: 'all 0.3s ease' }}
                 />
-                <text 
-                  x={node.x} y={node.y} 
+                <text
+                  x={node.x} y={node.y}
                   textAnchor="middle" dy=".3em"
                   fill={isActive || isVisited || isDiameterPath ? '#000' : 'white'}
                   fontSize="16" fontWeight="bold"
@@ -197,10 +215,10 @@ function GraphTreeVisualizer({ algorithm }) {
           })}
         </svg>
       </div>
-      
+
       <div style={{ marginTop: '1rem', padding: '1rem', background: 'rgba(15, 23, 42, 0.5)', borderRadius: '8px' }}>
-        <strong>Traversal Order: </strong> 
-        {visitedNodes.join(' → ')}
+        <strong>Traversal Order: </strong>
+        {frame.visitedNodes.join(' -> ')}
       </div>
     </div>
   );
