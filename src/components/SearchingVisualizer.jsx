@@ -1,25 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FastForward, Pause, Play, RotateCcw, Rewind } from 'lucide-react';
 import { binarySearch, linearSearch } from '../algorithms/searching';
+import { useVisualizer } from '../hooks/useVisualizer';
+import VisualizerControls from './common/VisualizerControls';
+import { chooseRandomTarget, createRandomArray } from '../utils/helpers';
 
 const ALGORITHMS = {
   linear_search: linearSearch,
   binary_search: binarySearch
-};
-
-const createRandomArray = (arraySize, algorithm) => {
-  const newArray = Array.from({ length: arraySize }, () => Math.floor(Math.random() * 100));
-  if (algorithm === 'binary_search') {
-    newArray.sort((a, b) => a - b);
-  }
-  return newArray;
-};
-
-const chooseRandomTarget = (array) => {
-  if (Math.random() > 0.5) {
-    return array[Math.floor(Math.random() * array.length)].toString();
-  }
-  return Math.floor(Math.random() * 100).toString();
 };
 
 const buildFrames = (array, target, algorithm) => {
@@ -68,40 +55,37 @@ const buildFrames = (array, target, algorithm) => {
 };
 
 function SearchingVisualizer({ algorithm }) {
-  const [initialData] = useState(() => {
-    const initialArray = createRandomArray(20, algorithm);
-    const initialTarget = chooseRandomTarget(initialArray);
-    return {
-      array: initialArray,
-      target: initialTarget,
-      frames: buildFrames(initialArray, initialTarget, algorithm)
-    };
-  });
-  const [array, setArray] = useState(initialData.array);
+  const [array, setArray] = useState([]);
   const [size, setSize] = useState(20);
-  const [speed, setSpeed] = useState(50);
-  const [target, setTarget] = useState(initialData.target);
+  const [target, setTarget] = useState('');
   const [customInput, setCustomInput] = useState('');
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [frames, setFrames] = useState(initialData.frames);
-  const [frameIndex, setFrameIndex] = useState(0);
 
-  const frame = frames[frameIndex] || frames[0];
-  const isFirstFrame = frameIndex === 0;
-  const isLastFrame = frameIndex >= frames.length - 1;
+  const {
+    speed, setSpeed,
+    isPlaying,
+    frame,
+    isFirstFrame, isLastFrame,
+    nextStep, previousStep, togglePlay,
+    resetPlayback
+  } = useVisualizer(buildFrames, algorithm, { baseSpeed: 4000, speedMultiplier: 40 });
 
-  const loadSearch = (nextArray, nextTarget = target) => {
+  const loadSearch = useCallback((nextArray, nextTarget = target) => {
     setArray(nextArray);
     setTarget(nextTarget);
-    setFrames(buildFrames(nextArray, nextTarget, algorithm));
-    setFrameIndex(0);
-    setIsPlaying(false);
-  };
+    resetPlayback(buildFrames(nextArray, nextTarget, algorithm));
+  }, [algorithm, resetPlayback, target]);
 
-  const generateArray = (arraySize = size) => {
-    const newArr = createRandomArray(arraySize, algorithm);
+  const generateArray = useCallback((arraySize = size) => {
+    const newArr = createRandomArray(arraySize);
+    if (algorithm === 'binary_search') {
+      newArr.sort((a, b) => a - b);
+    }
     loadSearch(newArr, chooseRandomTarget(newArr));
-  };
+  }, [algorithm, loadSearch, size]);
+
+  useEffect(() => {
+    generateArray(size);
+  }, [algorithm, generateArray, size]);
 
   const applyCustomInput = () => {
     if (!customInput.trim()) return;
@@ -121,56 +105,25 @@ function SearchingVisualizer({ algorithm }) {
   const handleSizeChange = (event) => {
     const nextSize = Number(event.target.value);
     setSize(nextSize);
-    generateArray(nextSize);
   };
 
-  const resetState = () => {
-    setFrames(buildFrames(array, target, algorithm));
-    setFrameIndex(0);
-    setIsPlaying(false);
-  };
-
-  const nextStep = useCallback(() => {
-    setFrameIndex((current) => {
-      if (current >= frames.length - 2) {
-        setIsPlaying(false);
-      }
-      return Math.min(current + 1, frames.length - 1);
-    });
-  }, [frames.length]);
-
-  const previousStep = () => {
-    setIsPlaying(false);
-    setFrameIndex((current) => Math.max(current - 1, 0));
-  };
-
-  useEffect(() => {
-    if (!isPlaying || isLastFrame) {
-      return undefined;
-    }
-
-    const intervalId = setInterval(nextStep, 4000 - (speed - 1) * 40);
-    return () => clearInterval(intervalId);
-  }, [isPlaying, isLastFrame, nextStep, speed]);
+  if (!frame) return null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div className="controls-panel glass-panel">
-        <button onClick={() => setIsPlaying((playing) => !playing)} disabled={isLastFrame}>
-          {isPlaying ? <Pause size={18} /> : <Play size={18} />}
-          {isPlaying ? 'Pause' : 'Play'}
-        </button>
-        <button onClick={resetState}>
-          <RotateCcw size={18} /> Reset
-        </button>
-        <button onClick={generateArray}>
+      <VisualizerControls
+        isPlaying={isPlaying}
+        onTogglePlay={togglePlay}
+        onReset={() => resetPlayback(buildFrames(array, target, algorithm))}
+        onPrevious={previousStep}
+        onNext={nextStep}
+        isFirstFrame={isFirstFrame}
+        isLastFrame={isLastFrame}
+        speed={speed}
+        onSpeedChange={setSpeed}
+      >
+        <button onClick={() => generateArray()}>
           New Array
-        </button>
-        <button onClick={previousStep} disabled={isPlaying || isFirstFrame}>
-          <Rewind size={18} /> Previous
-        </button>
-        <button onClick={nextStep} disabled={isPlaying || isLastFrame}>
-          <FastForward size={18} /> Step
         </button>
 
         <div className="control-group" style={{ marginLeft: 'auto' }}>
@@ -206,14 +159,7 @@ function SearchingVisualizer({ algorithm }) {
             disabled={isPlaying}
           />
         </div>
-        <div className="control-group">
-          <label>Speed</label>
-          <input
-            type="range" min="1" max="100"
-            value={speed} onChange={(e) => setSpeed(Number(e.target.value))}
-          />
-        </div>
-      </div>
+      </VisualizerControls>
 
       <div style={{ textAlign: 'center', marginBottom: '1rem', height: '24px', color: 'var(--accent-primary)', fontWeight: 'bold' }}>
         {frame.message}

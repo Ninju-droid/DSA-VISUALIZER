@@ -7,9 +7,9 @@ import {
   mergeSort,
   quickSort,
   selectionSort
-} from './sorting.js';
-import { binarySearch, linearSearch } from './searching.js';
-import { bfs, dfs, inOrder, postOrder, preOrder, treeDiameter } from './graph.js';
+} from './sorting/index.js';
+import { binarySearch, linearSearch } from './searching/index.js';
+import { bfs, dfs, inOrder, postOrder, preOrder, treeDiameter } from './graph/index.js';
 
 const SORTING_ALGORITHMS = [
   ['bubble sort', bubbleSort],

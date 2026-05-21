@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FastForward, Pause, Play, RotateCcw, Rewind } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { bubbleSort, heapSort, insertionSort, mergeSort, quickSort, selectionSort } from '../algorithms/sorting';
+import { useVisualizer } from '../hooks/useVisualizer';
+import VisualizerControls from './common/VisualizerControls';
+import { createRandomArray } from '../utils/helpers';
 
 const ALGORITHMS = {
   bubble_sort: bubbleSort,
@@ -10,9 +13,6 @@ const ALGORITHMS = {
   quick_sort: quickSort,
   heap_sort: heapSort
 };
-
-const createRandomArray = (arraySize) =>
-  Array.from({ length: arraySize }, () => Math.floor(Math.random() * 100) + 10);
 
 const buildFrames = (initialArray, algorithm) => {
   const algoFunc = ALGORITHMS[algorithm];
@@ -49,27 +49,30 @@ const buildFrames = (initialArray, algorithm) => {
 };
 
 function SortingVisualizer({ algorithm }) {
-  const [initialFrames] = useState(() => buildFrames(createRandomArray(30), algorithm));
   const [size, setSize] = useState(30);
-  const [speed, setSpeed] = useState(50);
   const [customInput, setCustomInput] = useState('');
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [frames, setFrames] = useState(initialFrames);
-  const [frameIndex, setFrameIndex] = useState(0);
 
-  const frame = frames[frameIndex] || frames[0];
-  const isFirstFrame = frameIndex === 0;
-  const isLastFrame = frameIndex >= frames.length - 1;
+  const {
+    speed, setSpeed,
+    isPlaying,
+    frame,
+    isFirstFrame, isLastFrame,
+    nextStep, previousStep, togglePlay,
+    resetPlayback,
+    setFrames
+  } = useVisualizer(buildFrames, algorithm, { baseSpeed: 1000, speedMultiplier: 10 });
 
-  const loadArray = (nextArray) => {
-    setFrames(buildFrames(nextArray, algorithm));
-    setFrameIndex(0);
-    setIsPlaying(false);
-  };
+  const loadArray = useCallback((nextArray) => {
+    resetPlayback(buildFrames(nextArray, algorithm));
+  }, [algorithm, resetPlayback]);
 
-  const generateArray = (arraySize = size) => {
+  const generateArray = useCallback((arraySize = size) => {
     loadArray(createRandomArray(arraySize));
-  };
+  }, [loadArray, size]);
+
+  useEffect(() => {
+    generateArray(size);
+  }, [algorithm, generateArray, size]);
 
   const applyCustomInput = () => {
     if (!customInput.trim()) return;
@@ -82,48 +85,23 @@ function SortingVisualizer({ algorithm }) {
   const handleSizeChange = (event) => {
     const nextSize = Number(event.target.value);
     setSize(nextSize);
-    generateArray(nextSize);
   };
 
-  const nextStep = useCallback(() => {
-    setFrameIndex((current) => {
-      if (current >= frames.length - 2) {
-        setIsPlaying(false);
-      }
-      return Math.min(current + 1, frames.length - 1);
-    });
-  }, [frames.length]);
-
-  const previousStep = () => {
-    setIsPlaying(false);
-    setFrameIndex((current) => Math.max(current - 1, 0));
-  };
-
-  useEffect(() => {
-    if (!isPlaying || isLastFrame) {
-      return undefined;
-    }
-
-    const intervalId = setInterval(nextStep, 1000 - (speed - 1) * 10);
-    return () => clearInterval(intervalId);
-  }, [isPlaying, isLastFrame, nextStep, speed]);
+  if (!frame) return null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div className="controls-panel glass-panel">
-        <button onClick={() => setIsPlaying((playing) => !playing)} disabled={isLastFrame}>
-          {isPlaying ? <Pause size={18} /> : <Play size={18} />}
-          {isPlaying ? 'Pause' : 'Play'}
-        </button>
-        <button onClick={generateArray}>
-          <RotateCcw size={18} /> Reset
-        </button>
-        <button onClick={previousStep} disabled={isPlaying || isFirstFrame}>
-          <Rewind size={18} /> Previous
-        </button>
-        <button onClick={nextStep} disabled={isPlaying || isLastFrame}>
-          <FastForward size={18} /> Step
-        </button>
+      <VisualizerControls
+        isPlaying={isPlaying}
+        onTogglePlay={togglePlay}
+        onReset={() => generateArray()}
+        onPrevious={previousStep}
+        onNext={nextStep}
+        isFirstFrame={isFirstFrame}
+        isLastFrame={isLastFrame}
+        speed={speed}
+        onSpeedChange={setSpeed}
+      >
         <div className="control-group" style={{ marginLeft: 'auto' }}>
           <label>Custom Array</label>
           <div style={{ display: 'flex', gap: '4px' }}>
@@ -147,14 +125,7 @@ function SortingVisualizer({ algorithm }) {
             disabled={isPlaying}
           />
         </div>
-        <div className="control-group">
-          <label>Speed</label>
-          <input
-            type="range" min="1" max="100"
-            value={speed} onChange={(e) => setSpeed(Number(e.target.value))}
-          />
-        </div>
-      </div>
+      </VisualizerControls>
 
       <div style={{ flex: 1, display: 'flex', alignItems: 'flex-end', gap: '2px', padding: '1rem', background: 'rgba(15, 23, 42, 0.3)', borderRadius: '12px' }}>
         {frame.array.map((val, idx) => {

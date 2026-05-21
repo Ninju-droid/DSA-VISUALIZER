@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { FastForward, Pause, Play, RotateCcw, Rewind } from 'lucide-react';
+import { useCallback, useEffect } from 'react';
 import { bfs, dfs, inOrder, postOrder, preOrder, treeDiameter } from '../algorithms/graph';
+import { useVisualizer } from '../hooks/useVisualizer';
+import VisualizerControls from './common/VisualizerControls';
 
 const NODES = {
   A: { id: 'A', x: 400, y: 50 },
@@ -93,69 +94,34 @@ const buildFrames = (algorithm) => {
 };
 
 function GraphTreeVisualizer({ algorithm }) {
-  const [speed, setSpeed] = useState(50);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [frames, setFrames] = useState(() => buildFrames(algorithm));
-  const [frameIndex, setFrameIndex] = useState(0);
-
-  const frame = frames[frameIndex] || frames[0];
-  const isFirstFrame = frameIndex === 0;
-  const isLastFrame = frameIndex >= frames.length - 1;
-
-  const resetState = () => {
-    setFrames(buildFrames(algorithm));
-    setFrameIndex(0);
-    setIsPlaying(false);
-  };
-
-  const nextStep = useCallback(() => {
-    setFrameIndex((current) => {
-      if (current >= frames.length - 2) {
-        setIsPlaying(false);
-      }
-      return Math.min(current + 1, frames.length - 1);
-    });
-  }, [frames.length]);
-
-  const previousStep = () => {
-    setIsPlaying(false);
-    setFrameIndex((current) => Math.max(current - 1, 0));
-  };
+  const {
+    speed, setSpeed,
+    isPlaying,
+    frame,
+    isFirstFrame, isLastFrame,
+    nextStep, previousStep, togglePlay,
+    resetPlayback
+  } = useVisualizer(buildFrames, algorithm, { baseSpeed: 4000, speedMultiplier: 40 });
 
   useEffect(() => {
-    if (!isPlaying || isLastFrame) {
-      return undefined;
-    }
+    resetPlayback(buildFrames(algorithm));
+  }, [algorithm, resetPlayback]);
 
-    const intervalId = setInterval(nextStep, 4000 - (speed - 1) * 40);
-    return () => clearInterval(intervalId);
-  }, [isPlaying, isLastFrame, nextStep, speed]);
+  if (!frame) return null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div className="controls-panel glass-panel">
-        <button onClick={() => setIsPlaying((playing) => !playing)} disabled={isLastFrame}>
-          {isPlaying ? <Pause size={18} /> : <Play size={18} />}
-          {isPlaying ? 'Pause' : 'Play'}
-        </button>
-        <button onClick={resetState}>
-          <RotateCcw size={18} /> Reset
-        </button>
-        <button onClick={previousStep} disabled={isPlaying || isFirstFrame}>
-          <Rewind size={18} /> Previous
-        </button>
-        <button onClick={nextStep} disabled={isPlaying || isLastFrame}>
-          <FastForward size={18} /> Step
-        </button>
-
-        <div className="control-group" style={{ marginLeft: 'auto' }}>
-          <label>Speed</label>
-          <input
-            type="range" min="1" max="100"
-            value={speed} onChange={(e) => setSpeed(Number(e.target.value))}
-          />
-        </div>
-      </div>
+      <VisualizerControls
+        isPlaying={isPlaying}
+        onTogglePlay={togglePlay}
+        onReset={() => resetPlayback(buildFrames(algorithm))}
+        onPrevious={previousStep}
+        onNext={nextStep}
+        isFirstFrame={isFirstFrame}
+        isLastFrame={isLastFrame}
+        speed={speed}
+        onSpeedChange={setSpeed}
+      />
 
       <div style={{ textAlign: 'center', marginBottom: '1rem', height: '24px', color: 'var(--accent-primary)', fontWeight: 'bold' }}>
         {frame.message}
